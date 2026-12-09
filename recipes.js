@@ -129,6 +129,7 @@ window.RECIPES = [
     time: "About 1½ hrs",
     smoker: 225, target: 160,
     pairs: "wing-sauce",
+    photos: ["photos/chicken-wings-1.jpg"],
     ingredients: [
       { item: "Whole chicken wings" },
       { item: "Paper towels" },
