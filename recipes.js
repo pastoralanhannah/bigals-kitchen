@@ -11,6 +11,7 @@ window.RECIPES = [
     badge: "Low and slow",
     time: "About 13 hrs, rest included",
     smoker: 225, target: 203,
+    photos: ["photos/brisket-1.jpg", "photos/brisket-2.jpg"],
     ingredients: [
       { item: "Whole packer brisket" },
       { item: "Worcestershire sauce, for the binder" },
