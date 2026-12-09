@@ -258,7 +258,7 @@ window.RECIPES = [
   {
     id: "corn-bread",
     title: "Smoked Hot Honey Jalapeño Corn Bread",
-    cat: "sides",
+    cat: "apps",
     tagline: "Cast iron, hot honey butter, and a layer of fresh jalapeños. Flip to serve.",
     badge: "Sweet heat",
     time: "About 1 hr",
