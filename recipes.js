@@ -231,6 +231,7 @@ window.RECIPES = [
     time: "About 1 hr",
     heat: 2,
     smoker: 180, target: null,
+    photos: ["photos/jalapeno-poppers-1.jpg"],
     ingredients: [
       { item: "Fresh jalapeños" },
       { item: "Cream cheese" },
