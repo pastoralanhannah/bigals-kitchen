@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#EADBC0"/>
+  <g stroke="#D9C7A6" stroke-width="3" opacity=".7">
+    <path d="M0 140 H1024 M0 300 H1024 M0 460 H1024 M0 620 H1024 M0 780 H1024 M0 940 H1024"/>
+  </g>
+  <circle cx="512" cy="512" r="400" fill="#B23A2B"/>
+  <circle cx="512" cy="512" r="362" fill="none" stroke="#FBF4E6" stroke-width="10" stroke-dasharray="4 18" stroke-linecap="round"/>
+  <path d="M512 196 C470 260 430 290 430 350 C430 400 468 430 512 430 C556 430 594 400 594 350 C594 316 576 296 560 280 C560 312 546 330 528 334 C540 290 530 240 512 196 Z" fill="#F2B632"/>
+  <text x="512" y="575" text-anchor="middle" font-family="Rockwell, 'Rockwell Extra Bold', Georgia, serif" font-weight="800" font-size="132" fill="#FBF4E6" letter-spacing="2">BIG AL'S</text>
+  <rect x="312" y="606" width="400" height="8" fill="#FBF4E6"/>
+  <text x="512" y="720" text-anchor="middle" font-family="Rockwell, Georgia, serif" font-weight="700" font-size="80" fill="#FBF4E6" letter-spacing="12">KITCHEN</text>
+</svg>
