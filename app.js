@@ -1,6 +1,7 @@
 /* Big Al's Kitchen: the family recipe box. Built-in recipes live in recipes.js and reach everyone.
-   Favorites, the pit log, edits, and recipes added on a phone stay on that phone (photos in IndexedDB)
-   until Share to Family sends them to Big Al to publish. */
+   Favorites, the pit log, edits, and recipes added on a phone stay on that phone (photos in IndexedDB).
+   Big Al mode (a GitHub key saved on Big Al's phone only) publishes edits, new recipes, and photos
+   straight to the site, so the whole family gets them the next time they open the app. */
 (() => {
   const KEY = "bigals.v1";
   const $ = (s, el = document) => el.querySelector(s);
@@ -9,11 +10,14 @@
   const view = $("#view");
 
   /* ---------- state ---------- */
-  const fresh = () => ({ fav: {}, logs: {}, mine: [], edits: {}, mult: {}, timer: null, ts: 1 });
+  const fresh = () => ({ fav: {}, logs: {}, mine: [], edits: {}, del: {}, mult: {}, timer: null, ts: 1, eat: "18:00", lbs: 14, pub: null, alias: {} });
   let S = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(fresh(), JSON.parse(raw)); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Your phone is out of space for the app"); } };
   document.documentElement.style.setProperty("--ts", S.ts);
+  // Big Al mode: the publishing key lives in its own slot so backups never carry it.
+  const BOSS = "bigals.boss";
+  const boss = () => { try { return JSON.parse(localStorage.getItem(BOSS) || "null"); } catch (e) { return null; } };
 
   /* ---------- photos (IndexedDB) ---------- */
   let dbp = null;
@@ -32,6 +36,7 @@
   const urlCache = {};
   async function photoURL(ref) {
     if (!ref) return null;
+    if (S.alias[ref]) ref = S.alias[ref]; // just published: show the phone's copy until the site catches up
     if (!ref.startsWith("idb:")) return ref;
     if (urlCache[ref]) return urlCache[ref];
     try { const b = await getPhoto(ref.slice(4)); return b ? (urlCache[ref] = URL.createObjectURL(b)) : null; } catch (e) { return null; }
@@ -68,9 +73,16 @@
     { id: "other", name: "Other", lbl: "From the kitchen" }
   ];
   const catOf = id => CATS.find(c => c.id === id) || CATS.find(c => c.id === "other");
-  const all = () => [...window.RECIPES.map(r => S.edits[r.id] ? Object.assign({}, r, S.edits[r.id], { edited: true }) : r), ...S.mine.map(r => Object.assign({ mine: true }, r))];
+  // Right after Big Al publishes, his phone uses what he sent until the site has the same version.
+  if (S.pub && !(S.pub.updated > (window.RECIPES_UPDATED || ""))) {
+    Object.values(S.alias).forEach(ref => ref.startsWith("idb:") && delPhoto(ref.slice(4)).catch(() => {}));
+    S.pub = null; S.alias = {}; save();
+  }
+  const base = () => S.pub ? S.pub.list : window.RECIPES;
+  const all = () => [...base().filter(r => !S.del[r.id]).map(r => S.edits[r.id] ? Object.assign({}, r, S.edits[r.id], { edited: true }) : r), ...S.mine.map(r => Object.assign({ mine: true }, r))];
   const byId = id => all().find(r => r.id === id);
-  const isBuiltIn = id => window.RECIPES.some(r => r.id === id);
+  const isBuiltIn = id => base().some(r => r.id === id);
+  const pending = () => Object.keys(S.edits).length + S.mine.length + Object.keys(S.del).length;
 
   /* ---------- little drawings ---------- */
   const ICON = {
@@ -88,6 +100,7 @@
     share: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v6h14v-6"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
     book: '<svg viewBox="0 0 24 24"><path d="M6 3h11v18H6zM10 8h5M10 12h5"/></svg>',
+    print: '<svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>',
     search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'
   };
   const artFor = c => ({ smoker: ICON.flame, apps: ICON.pepper, sauces: ICON.drop, holiday: ICON.star, sides: ICON.leaf, desserts: ICON.heart }[c] || ICON.flame);
@@ -172,12 +185,13 @@
     const usedCats = CATS.filter(c => all().some(r => r.cat === c.id));
     view.innerHTML = `
       <header class="mast"><img src="icons/icon-180.png" alt=""><div><h1>Big Al's<br>Kitchen</h1><p>${greet}</p></div></header>
+      ${boss() && pending() ? `<button class="pubbar" id="pubBar">${ICON.share}<span><b>${pending()} change${pending() > 1 ? "s" : ""} waiting</b>Tap to publish to the family</span></button>` : ""}
       <label class="search">${ICON.search}<span class="sr">Search recipes</span><input id="q" type="search" placeholder="Brisket, salsa, wings…" value="${esc(query)}" autocomplete="off"></label>
       <div class="chips" role="group" aria-label="Filter">
         <button class="chip ${filter === "all" ? "on" : ""}" data-f="all">All</button>
         <button class="chip ${filter === "fav" ? "on" : ""}" data-f="fav">Favorites</button>
         ${usedCats.map(c => `<button class="chip ${filter === c.id ? "on" : ""}" data-f="${c.id}">${esc(c.name)}</button>`).join("")}
-        ${S.mine.length ? `<button class="chip ${filter === "mine" ? "on" : ""}" data-f="mine">Added on this phone</button>` : ""}
+        ${S.mine.length && !boss() ? `<button class="chip ${filter === "mine" ? "on" : ""}" data-f="mine">Added on this phone</button>` : ""}
       </div>
       <div id="list"></div>`;
     const draw = () => {
@@ -194,6 +208,7 @@
     };
     $$(".chip", view).forEach(b => b.onclick = () => { filter = b.dataset.f; $$(".chip", view).forEach(x => x.classList.toggle("on", x === b)); draw(); });
     $("#q").oninput = e => { query = e.target.value; draw(); };
+    if ($("#pubBar")) $("#pubBar").onclick = e => publish(e.currentTarget);
     draw();
   }
   function card(r) {
@@ -229,6 +244,7 @@
         <div class="temp"><span>Time${r.target ? " (a guide)" : ""}</span><b style="font-size:16px;font-family:Inter,sans-serif;font-weight:600;color:var(--ink)">${esc(r.time || (timed ? "About " + dur(timed) : "—"))}</b></div>
       </div>
       ${r.target ? `<div class="rule">${ICON.therm}<p><b>Cook to temperature, not time.</b> Every cook is different. The times are just a guide. Trust the thermometer.</p></div>` : ""}
+      ${planBox(r)}
       <a class="go" href="#/cook/${esc(id)}">${ICON.flame}Fire it up</a>
       <p class="muted small" style="text-align:center;margin:4px 0 0">Step by step with target temps and timers. Your screen stays on.</p>
       ${pair ? `<a class="pairs" href="#/r/${esc(pair.id)}">Goes great with ${esc(pair.title)}${ICON.chev}</a>` : ""}
@@ -250,11 +266,15 @@
       <h2 class="sec">Share and tweak</h2>
       <div class="row">
         <button class="btn red" id="share">${ICON.share}Share to family</button>
-        <a class="btn" href="#/edit/${esc(id)}">${ICON.edit}${r.mine ? "Edit" : "Tweak recipe"}</a>
+        <a class="btn" href="#/edit/${esc(id)}">${ICON.edit}${boss() || r.mine ? "Edit" : "Tweak recipe"}</a>
+        <a class="btn" href="#/print/${esc(id)}">${ICON.print}Print card</a>
       </div>
-      <p class="muted small">${r.mine ? "Added on this phone. Share it to the family so Big Al can add it for everyone." : r.edited ? "You've tweaked this recipe on this phone. Share it to send Big Al your version." : "Sends the recipe through your share sheet: Messages, Notes, or email."}</p>`;
+      ${boss() && (r.mine || r.edited) ? `<button class="go" id="pubHere" style="margin-top:12px">${ICON.share}Publish to the family</button>` : ""}
+      <p class="muted small">${boss() ? (r.mine || r.edited ? "Saved on your phone. Publish sends it, with any new photos, to everyone." : "Edit it here, then publish. Share sends the recipe as a text message.") : r.mine ? "Added on this phone. Share it to the family so Big Al can add it for everyone." : r.edited ? "You've tweaked this recipe on this phone. Share it to send Big Al your version." : "Sends the recipe through your share sheet: Messages, Notes, or email."}</p>`;
     $$(".scale button", view).forEach(b => b.onclick = () => { S.mult[id] = +b.dataset.m; if (S.mult[id] === 1) delete S.mult[id]; save(); const y = scrollY; recipe(id); scrollTo(0, y); });
     $("#share").onclick = () => shareRecipe(r);
+    if ($("#pubHere")) $("#pubHere").onclick = e => publish(e.currentTarget);
+    bindPlan(r);
     bindLogDeletes(id);
     hydrate();
   }
@@ -367,11 +387,13 @@
     if (!isNew && !base) return notFound();
     setTab(isNew ? "add" : "home");
     const r = base || { title: "", cat: "smoker", tagline: "", ingredients: [], steps: [], says: [] };
-    let photo = null, clearPhoto = false;
+    const B = boss();
+    let pics = (r.photos || []).slice(); if (r.photo && !pics.includes(r.photo)) pics.unshift(r.photo);
+    const added = [];
     view.innerHTML = `<div class="form">
       ${isNew ? "" : `<a class="btn ghost" href="#/r/${esc(id)}" style="flex:none;display:inline-flex">${ICON.back.replace("<svg", '<svg style="stroke-width:2.4"')}${esc(r.title)}</a>`}
       <h1>${isNew ? "Add a recipe" : r.mine ? "Edit recipe" : "Tweak recipe"}</h1>
-      <p class="muted">${isNew ? "Type it like you'd write it in Notes. One ingredient per line, one step per line." : r.mine ? "Changes stay on this phone until you share them." : "Your changes stay on this phone. You can always go back to Big Al's original."}</p>
+      <p class="muted">${B ? (isNew ? "Type it like you'd write it in Notes. It goes to the whole family when you tap Publish." : "Big Al mode: save here, then tap Publish to send it to the whole family.") : isNew ? "Type it like you'd write it in Notes. One ingredient per line, one step per line." : r.mine ? "Changes stay on this phone until you share them." : "Your changes stay on this phone. You can always go back to Big Al's original."}</p>
       <label class="field"><span>Name</span><input type="text" id="eTitle" value="${esc(r.title)}" placeholder="Smoked mac and cheese"></label>
       <label class="field"><span>One-line description</span><input type="text" id="eTag" value="${esc(r.tagline || "")}" placeholder="Creamy, smoky, gone in ten minutes"></label>
       <label class="field"><span>Category</span><select id="eCat">${CATS.map(c => `<option value="${c.id}" ${c.id === r.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
@@ -384,17 +406,31 @@
       <label class="field"><span>How to do it</span><textarea id="eSteps" style="min-height:180px" placeholder="Smoke at 225 for 1 hour&#10;Stir and add more cheese&#10;Rest 10 minutes">${esc(r.steps.map(s => s.text).join("\n"))}</textarea><small>Write times and temps like "for 2 hours" or "at 250" and cook mode will set timers for you.</small></label>
       <label class="field"><span>Big Al says (tips)</span><textarea id="eSays" style="min-height:80px" placeholder="Don't open the lid!">${esc((r.says || []).join("\n"))}</textarea></label>
       <label class="check"><input type="checkbox" id="eSecret" ${r.secret ? "checked" : ""}>Top secret family recipe</label>
-      <div class="field"><span>Photo</span><div class="photo"><img class="pv" id="ePv" alt="" ${r.photo ? `data-ref="${esc(r.photo)}"` : "hidden"}>
-        <span class="btn filebtn" style="flex:none">${r.photo ? "Change photo" : "Add photo"}<input type="file" accept="image/*" id="ePhoto"></span>
-        ${r.photo ? `<button class="btn ghost" style="flex:none" id="eNoPhoto">Remove</button>` : ""}</div></div>
+      <div class="field"><span>Photos</span><div class="pics" id="ePics"></div>
+        <span class="btn filebtn" style="width:100%">＋ Add photos<input type="file" accept="image/*" multiple id="ePhoto"></span>
+        <small>The first photo is the main one. Tap Make main to move a photo to the front.</small></div>
       <p class="err" id="eErr" role="alert"></p>
       <button class="go" id="eSave">${isNew ? "Add to the recipe box" : "Save changes"}</button>
       ${!isNew && r.mine ? `<button class="btn danger" id="eDel" style="width:100%;margin-top:10px">Delete this recipe</button>` : ""}
+      ${!isNew && !r.mine && B ? `<button class="btn danger" id="eKill" style="width:100%;margin-top:10px">Remove from everyone's recipe box</button>` : ""}
       ${!isNew && r.edited ? `<button class="btn ghost" id="eReset" style="width:100%;margin-top:10px">Go back to Big Al's original</button>` : ""}
     </div>`;
-    hydrate();
-    $("#ePhoto").onchange = async e => { const file = e.target.files[0]; if (!file) return; try { photo = await shrink(file); clearPhoto = false; const pv = $("#ePv"); pv.src = URL.createObjectURL(photo); pv.hidden = false; } catch (err) { toast("Couldn't read that photo"); } };
-    if ($("#eNoPhoto")) $("#eNoPhoto").onclick = () => { clearPhoto = true; photo = null; $("#ePv").hidden = true; };
+    const drawPics = () => {
+      const box = $("#ePics");
+      box.innerHTML = pics.map((p, n) => `<figure><img alt="" data-ref="${esc(p)}">${n === 0 ? `<span class="main">Main</span>` : ""}
+        <div>${n ? `<button type="button" data-main="${n}">Make main</button>` : ""}<button type="button" data-rm="${n}">Remove</button></div></figure>`).join("") || `<p class="muted small" style="margin:0">No photos yet.</p>`;
+      $$("[data-main]", box).forEach(b => b.onclick = () => { const [x] = pics.splice(+b.dataset.main, 1); pics.unshift(x); drawPics(); });
+      $$("[data-rm]", box).forEach(b => b.onclick = () => { pics.splice(+b.dataset.rm, 1); drawPics(); });
+      hydrate(box);
+    };
+    drawPics();
+    $("#ePhoto").onchange = async e => {
+      for (const file of [...e.target.files]) {
+        try { const blob = await shrink(file), k = "r-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); await putPhoto(k, blob); added.push("idb:" + k); pics.push("idb:" + k); }
+        catch (err) { toast("Couldn't read one of those photos"); }
+      }
+      e.target.value = ""; drawPics();
+    };
     const err = $("#eErr"); $$("textarea,input", view).forEach(el => el.addEventListener("input", () => err.textContent = ""));
     $("#eSave").onclick = async () => {
       const title = $("#eTitle").value.trim(), stepLines = $("#eSteps").value.split("\n").map(s => s.trim()).filter(Boolean);
@@ -413,24 +449,32 @@
       if (r.tempLabel) rec.tempLabel = r.tempLabel;
       if (r.heat) rec.heat = r.heat;
       if (r.pairs) rec.pairs = r.pairs;
-      if (r.photos) rec.photos = r.photos;
+      rec.photos = pics.slice(); rec.photo = null;
+      const before = new Set([...(r.photos || []), r.photo].filter(Boolean));
+      before.forEach(p => { if (p.startsWith("idb:") && !pics.includes(p)) delPhoto(p.slice(4)).catch(() => {}); });
       const rid = isNew ? "my-" + Date.now().toString(36) : id;
-      if (photo) { try { await putPhoto("r-" + rid, photo); delete urlCache["idb:r-" + rid]; rec.photo = "idb:r-" + rid; } catch (e) { toast("The photo couldn't be saved"); } }
-      else if (clearPhoto) { rec.photo = null; if (r.photo && r.photo.startsWith("idb:")) delPhoto(r.photo.slice(4)).catch(() => {}); }
-      else if (r.photo) rec.photo = r.photo;
       if (isNew) S.mine.push(Object.assign({ id: rid, added: today() }, rec));
       else if (r.mine) S.mine = S.mine.map(m => m.id === id ? Object.assign({}, m, rec) : m);
       else S.edits[id] = rec;
-      save(); toast(isNew ? "Added to the recipe box" : "Saved"); location.hash = "#/r/" + rid;
+      saved = true;
+      save(); toast(B ? "Saved. Tap Publish when you're ready." : isNew ? "Added to the recipe box" : "Saved"); location.hash = "#/r/" + rid;
+    };
+    // Photos picked but never saved shouldn't sit on the phone forever.
+    let saved = false;
+    addEventListener("hashchange", () => { if (!saved) added.forEach(p => delPhoto(p.slice(4)).catch(() => {})); }, { once: true });
+    if ($("#eKill")) $("#eKill").onclick = () => {
+      if (!confirm(`Remove "${r.title}" from everyone's recipe box? It disappears for the family when you publish.`)) return;
+      delete S.edits[id]; S.del[id] = true; save(); toast("Removed. Tap Publish to send it out."); location.hash = "#/";
     };
     if ($("#eDel")) $("#eDel").onclick = () => {
       if (!confirm(`Delete "${r.title}" from this phone? This can't be undone.`)) return;
-      if (r.photo && r.photo.startsWith("idb:")) delPhoto(r.photo.slice(4)).catch(() => {});
+      [...(r.photos || []), r.photo].forEach(p => p && p.startsWith("idb:") && delPhoto(p.slice(4)).catch(() => {}));
       S.mine = S.mine.filter(m => m.id !== id); delete S.fav[id]; save(); toast("Recipe deleted"); location.hash = "#/";
     };
     if ($("#eReset")) $("#eReset").onclick = () => {
       if (!confirm("Throw away your tweaks and go back to Big Al's original?")) return;
-      const e = S.edits[id]; if (e && e.photo && e.photo.startsWith("idb:")) delPhoto(e.photo.slice(4)).catch(() => {});
+      const e = S.edits[id], orig = (base().find(x => x.id === id) || {}).photos || [];
+      if (e) [...(e.photos || []), e.photo].forEach(p => p && p.startsWith("idb:") && !orig.includes(p) && delPhoto(p.slice(4)).catch(() => {}));
       delete S.edits[id]; save(); toast("Back to the original"); location.hash = "#/r/" + id;
     };
   }
@@ -534,6 +578,132 @@
     paint(); if (T && T.end) tick = setInterval(paint, 1000);
   }
 
+  /* ---------- supper-time planner ---------- */
+  // Works backward from when you want to eat. Cooking goes by temperature, so it adds a cushion.
+  function cookHours(r) {
+    const t = (r.time || "").replace(/(\d)\s*½/g, "$1.5").replace(/½/g, ".5").replace(/(\d)\s*¼/g, "$1.25").replace(/(\d)\s*¾/g, "$1.75");
+    const perLb = t.match(/(\d+)\s*min(?:utes)?\s*(?:per|a|\/)\s*(?:lb|pound)/i);
+    if (perLb) return { perLb: +perLb[1] };
+    let h = 0;
+    const hr = t.match(/(\d+(?:\.\d+)?)(?:\s*(?:–|-|to)\s*(\d+(?:\.\d+)?))?\s*(?:hrs?|hours?)\b/i);
+    if (hr) h += +(hr[2] || hr[1]);
+    const mn = t.match(/(\d+)(?:\s*(?:–|-|to)\s*(\d+))?\s*(?:min|minutes)\b/i);
+    if (mn && !/per/i.test(t)) h += +(mn[2] || mn[1]) / 60;
+    if (!h) h = r.steps.filter(s => s.timer).reduce((n, s) => n + s.timer, 0) / 60;
+    return { h };
+  }
+  function planBox(r) {
+    const c = cookHours(r);
+    if (!c.perLb && !(c.h >= 1)) return "";
+    return `<section class="box plan"><h2>Supper-time planner</h2>
+      <div class="two"><label class="field"><span>Eat at</span><input type="time" id="pEat" value="${esc(S.eat || "18:00")}"></label>
+      ${c.perLb ? `<label class="field"><span>Pounds</span><input type="number" id="pLbs" inputmode="decimal" min="1" step="0.5" value="${S.lbs || 14}"></label>` : ""}</div>
+      <div id="pOut"></div></section>`;
+  }
+  function bindPlan(r) {
+    const eat = $("#pEat"); if (!eat) return;
+    const c = cookHours(r), oven = /oven/i.test(r.tempLabel || "");
+    const fmt = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const draw = () => {
+      const [hh, mm] = (eat.value || "18:00").split(":").map(Number);
+      const hrs = c.perLb ? (+($("#pLbs").value) || 0) * c.perLb / 60 : c.h;
+      const cushion = r.target ? (hrs >= 6 ? 1.5 : hrs >= 3 ? 1 : 0.5) : 0.25;
+      const at = new Date(); at.setHours(hh, mm, 0, 0);
+      const start = new Date(at - (hrs + cushion) * 3600e3), prep = new Date(start - 30 * 60e3);
+      const day = d => { const n = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return n === 1 ? " the day before" : n > 1 ? ` ${n} days before` : ""; };
+      const verb = r.smoker ? (oven ? "Oven in by" : "Light the smoker by") : "Start cooking by";
+      $("#pOut").innerHTML = `<div class="planrow"><b>${fmt(prep)}${day(prep)}</b><span>Start prep${r.smoker ? (oven ? " and preheat to " : ", fire up to ") + r.smoker + "°" : ""}</span></div>
+        <div class="planrow big"><b>${fmt(start)}${day(start)}</b><span>${verb}</span></div>
+        <div class="planrow"><b>${fmt(at)}</b><span>Supper's on</span></div>
+        <p class="muted small" style="margin:8px 0 0">About ${dur(Math.round(hrs * 60))} of cooking plus a ${dur(Math.round(cushion * 60))} cushion${r.target ? `, because it's done when it hits ${r.target}° inside, not when the clock says. Done early? Wrap it in a towel and rest it in a cooler.` : "."}</p>`;
+    };
+    eat.onchange = eat.oninput = () => { S.eat = eat.value; save(); draw(); };
+    if ($("#pLbs")) $("#pLbs").oninput = () => { S.lbs = +$("#pLbs").value || 14; save(); draw(); };
+    draw();
+  }
+
+  /* ---------- printable recipe card ---------- */
+  function printCard(id) {
+    const r = byId(id); if (!r) return notFound();
+    const k = S.mult[id] || 1;
+    document.body.classList.add("printing");
+    view.innerHTML = `<div class="noprint row" style="margin:6px 0 14px"><a class="btn ghost" href="#/r/${esc(id)}">${ICON.back.replace("<svg", '<svg style="stroke-width:2.4"')}Back</a><button class="btn red" id="pGo">${ICON.print}Print</button></div>
+      <article class="pcard">
+        <div class="pc-top"><img src="icons/icon-180.png" alt=""><span>Big Al's Kitchen</span></div>
+        <h1>${esc(r.title)}</h1>${r.tagline ? `<p class="tag">${esc(r.tagline)}</p>` : ""}
+        <div class="pc-temps">${r.target ? `<div class="goal"><span>Pull at (inside)</span><b>${r.target}°</b></div>` : ""}${r.smoker ? `<div><span>${esc(r.tempLabel || "Smoker")}</span><b>${r.smoker}°</b></div>` : ""}${r.time ? `<div><span>Time${r.target ? " (a guide)" : ""}</span><b class="t">${esc(r.time)}</b></div>` : ""}</div>
+        ${r.target ? `<p class="pc-rule">Cook to temperature, not time. Trust the thermometer.</p>` : ""}
+        <div class="pc-cols">
+          ${(r.ingredients || []).length ? `<section><h2>What you need${k !== 1 ? ` <small>(${k === 0.5 ? "½" : k}× batch)</small>` : ""}</h2><ul>${r.ingredients.map(i => `<li>${esc(ingText(i, k))}</li>`).join("")}</ul></section>` : ""}
+          <section><h2>How to do it</h2><ol>${r.steps.map(s => `<li>${esc(s.text)}${s.target ? ` <b class="pc-goal">Pull at ${s.target}°</b>` : ""}</li>`).join("")}</ol></section>
+        </div>
+        ${(r.says || []).length ? `<section class="pc-says"><h2>Big Al says</h2>${r.says.map(t => `<p>“${esc(t)}”</p>`).join("")}</section>` : ""}
+      </article>`;
+    $("#pGo").onclick = () => window.print();
+  }
+
+  /* ---------- Big Al mode: publish to the family ---------- */
+  const REPO = "pastoralanhannah/bigals-kitchen";
+  const HEAD = "/* Big Al’s Kitchen recipes. Big Al mode on his phone rewrites this file when he publishes,\n   so keep everything after the next line as plain JSON. Step fields: timer (min), temp (smoker °F), target (inside °F), alert. */\n";
+  async function gh(path, token, opts = {}) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}${path}`, Object.assign({ cache: "no-store" }, opts, {
+      headers: Object.assign({ Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, token ? { Authorization: "Bearer " + token } : {}, opts.body ? { "Content-Type": "application/json" } : {})
+    }));
+    if (!res.ok) { const e = new Error("GitHub " + res.status); e.status = res.status; throw e; }
+    return res.json();
+  }
+  const b64 = async blob => (await toData(blob)).split(",")[1];
+  const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+  const slug = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "recipe";
+  let publishing = false;
+  async function publish(btn) {
+    const B = boss(); if (!B || publishing) return;
+    const n = pending(); if (!n) { toast("Nothing new to publish"); return; }
+    if (!confirm(`Publish ${n} change${n > 1 ? "s" : ""} to the whole family?`)) return;
+    publishing = true;
+    const label = btn ? btn.innerHTML : "", say = t => { if (btn) btn.textContent = t; };
+    try {
+      say("Getting the latest…");
+      // Start from what's on the site now, so nothing published elsewhere gets overwritten.
+      const cur = await gh("/contents/recipes.js?ref=main", B.token), text0 = unb64(cur.content);
+      const live = JSON.parse(text0.slice(text0.indexOf("window.RECIPES = ") + 17, text0.trimEnd().lastIndexOf(";")));
+      const taken = new Set(live.map(r => r.id)), rename = {}, names = { edited: [], added: [], removed: [] };
+      const strip = r => { const o = JSON.parse(JSON.stringify(r)); delete o.mine; delete o.edited; delete o.added;
+        if (o.photo && !(o.photos || []).includes(o.photo)) o.photos = [o.photo, ...(o.photos || [])];
+        delete o.photo; return o; };
+      const list = live.filter(r => !(S.del[r.id] && names.removed.push(r.title)))
+        .map(r => S.edits[r.id] ? (names.edited.push(r.title), strip(Object.assign({}, r, S.edits[r.id]))) : r);
+      S.mine.forEach(m => { const o = strip(m); let id = slug(o.title), i = 2; while (taken.has(id)) id = slug(o.title) + "-" + i++;
+        taken.add(id); rename[m.id] = id; o.id = id; names.added.push(o.title); list.push(o); });
+      const ups = []; list.forEach(o => (o.photos || []).forEach((p, i) => p.startsWith("idb:") && ups.push([o, i, p])));
+      const alias = {};
+      for (let i = 0; i < ups.length; i++) {
+        const [o, j, ref] = ups[i]; say(`Uploading photo ${i + 1} of ${ups.length}…`);
+        const blob = await getPhoto(ref.slice(4)).catch(() => null); if (!blob) { o.photos[j] = null; continue; }
+        const path = `photos/${o.id}-${Date.now().toString(36)}.jpg`;
+        await gh(`/contents/${path}`, B.token, { method: "PUT", body: JSON.stringify({ message: `Add a photo to ${o.title}`, content: await b64(blob), branch: "main" }) });
+        o.photos[j] = path; alias[path] = ref;
+      }
+      list.forEach(o => { if (o.photos) { o.photos = o.photos.filter(Boolean); if (!o.photos.length) delete o.photos; } });
+      say("Publishing…");
+      const stamp = new Date().toISOString();
+      const text = HEAD + `window.RECIPES_UPDATED = ${JSON.stringify(stamp)};\nwindow.RECIPES = ${JSON.stringify(list, null, 2)};\n`;
+      const msg = "Big Al published from his phone: " + [names.added.length && "added " + names.added.join(", "), names.edited.length && "updated " + names.edited.join(", "), names.removed.length && "removed " + names.removed.join(", ")].filter(Boolean).join("; ");
+      await gh("/contents/recipes.js", B.token, { method: "PUT", body: JSON.stringify({ message: msg, content: await b64(new Blob([text], { type: "text/plain" })), sha: cur.sha, branch: "main" }) });
+      Object.entries(rename).forEach(([a, b]) => ["fav", "logs", "mult"].forEach(f => { if (S[f][a] != null) { S[f][b] = S[f][a]; delete S[f][a]; } }));
+      if (S.timer && rename[S.timer.rid]) S.timer.rid = rename[S.timer.rid];
+      S.pub = { updated: stamp, list }; S.alias = Object.assign(S.alias || {}, alias);
+      S.edits = {}; S.mine = []; S.del = {}; save();
+      publishing = false;
+      toast("Published! The family gets it next time they open the app.");
+      const m = location.hash.match(/^#\/r\/([^/]+)/), old = m && decodeURIComponent(m[1]);
+      if (old && rename[old]) location.hash = "#/r/" + rename[old]; else route();
+    } catch (e) {
+      publishing = false; if (btn && document.body.contains(btn)) btn.innerHTML = label;
+      toast(!navigator.onLine ? "You're offline. Publish when you have signal." : e.status === 401 || e.status === 403 || e.status === 404 ? "GitHub didn't accept your key. Check it under More." : e.status === 409 ? "The site changed a moment ago. Tap Publish again." : "Publishing didn't work. Nothing was lost. Try again.");
+    }
+  }
+
   /* ---------- more ---------- */
   function more() {
     setTab("more");
@@ -547,16 +717,40 @@
       <p class="muted">Favorites, the pit log, your tweaks, and recipes you add are saved on this phone only.</p>
       <div class="list"><button id="mBackup"><span class="grow">Back up this phone</span>${ICON.share.replace("<svg", '<svg style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2"')}</button>
       <label style="position:relative;cursor:pointer"><span class="grow">Restore from a backup</span><input type="file" accept="application/json,.json" id="mRestore" style="position:absolute;inset:0;opacity:0"></label></div>
+      <h2 class="sec">Big Al mode</h2>
+      ${boss() ? `<section class="box"><p style="margin-top:0"><b>On.</b> Edits, new recipes, and photos you save on this phone go to the whole family when you publish.</p>
+        <p>${pending() ? `<b>${pending()} change${pending() > 1 ? "s" : ""} waiting.</b>` : "Nothing waiting. Everything's published."}</p>
+        ${pending() ? `<button class="go" id="mPub">${ICON.share}Publish to the family</button>` : ""}
+        <button class="btn ghost" id="mOff" style="width:100%;margin-top:10px">Turn off Big Al mode</button></section>`
+      : `<section class="box"><p class="muted" style="margin-top:0">For Big Al's phone only. Paste the GitHub key once and you can publish recipe edits and photos to the family yourself.</p>
+        <label class="field"><span>GitHub key</span><input type="password" id="mKey" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
+        <p class="err" id="mErr" role="alert"></p>
+        <button class="btn dark" id="mOn" style="width:100%">Turn on Big Al mode</button></section>`}
       <p class="muted small" style="text-align:center;margin-top:30px">Big Al's Kitchen · ${all().length} recipes · Made for the family</p>`;
     $$("[data-ts]", view).forEach(b => b.onclick = () => { S.ts = +b.dataset.ts; save(); document.documentElement.style.setProperty("--ts", S.ts); $$("[data-ts]", view).forEach(x => x.classList.toggle("on", x === b)); });
     $("#mBackup").onclick = backup;
+    if ($("#mPub")) $("#mPub").onclick = e => publish(e.currentTarget);
+    if ($("#mOff")) $("#mOff").onclick = () => {
+      if (pending() && !confirm("You have changes that aren't published. They stay on this phone. Turn off anyway?")) return;
+      localStorage.removeItem(BOSS); toast("Big Al mode is off"); more();
+    };
+    if ($("#mOn")) $("#mOn").onclick = async () => {
+      const token = $("#mKey").value.trim(), err = $("#mErr");
+      if (!/^(github_pat_|ghp_)/.test(token)) { err.textContent = "That doesn't look like a GitHub key. It starts with github_pat_."; return; }
+      $("#mOn").textContent = "Checking…";
+      try {
+        const repo = await gh("", token);
+        if (repo.permissions && !repo.permissions.push) throw Object.assign(new Error(), { status: 403 });
+        localStorage.setItem(BOSS, JSON.stringify({ token })); toast("Big Al mode is on"); more();
+      } catch (e) { $("#mOn").textContent = "Turn on Big Al mode"; err.textContent = !navigator.onLine ? "You're offline. Try again with signal." : "GitHub didn't accept that key. Check that you copied all of it."; }
+    };
     $("#mRestore").onchange = restore;
   }
   const toData = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
   async function backup() {
     const refs = new Set();
     Object.values(S.logs).flat().forEach(l => l.photo && refs.add(l.photo));
-    S.mine.forEach(m => m.photo && refs.add(m.photo)); Object.values(S.edits).forEach(m => m.photo && refs.add(m.photo));
+    [...S.mine, ...Object.values(S.edits)].forEach(m => [m.photo, ...(m.photos || [])].forEach(p => p && refs.add(p)));
     const photos = {};
     for (const ref of refs) if (ref.startsWith("idb:")) { const b = await getPhoto(ref.slice(4)).catch(() => null); if (b) photos[ref.slice(4)] = await toData(b); }
     const blob = new Blob([JSON.stringify({ app: "bigals", v: 1, state: S, photos })], { type: "application/json" });
@@ -581,10 +775,12 @@
   function route() {
     const h = location.hash.replace(/^#\/?/, ""), [p, a, b] = h.split("/");
     if (p !== "cook") { document.body.classList.remove("cooking"); letSleep(); clearInterval(tick); }
+    document.body.classList.toggle("printing", p === "print");
     if (p === "r") recipe(decodeURIComponent(a));
     else if (p === "cook") cook(decodeURIComponent(a), b);
     else if (p === "log") logForm(decodeURIComponent(a));
     else if (p === "edit") editForm(decodeURIComponent(a || "new"));
+    else if (p === "print") printCard(decodeURIComponent(a));
     else if (p === "notebook") notebook();
     else if (p === "more") more();
     else home();
