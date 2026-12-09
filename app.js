@@ -60,13 +60,14 @@
   /* ---------- recipes ---------- */
   const CATS = [
     { id: "smoker", name: "Smoker", lbl: "Off the smoker" },
+    { id: "apps", name: "Appetizers", lbl: "Party starter" },
     { id: "sauces", name: "Sauces and salsa", lbl: "Sauce and salsa" },
     { id: "holiday", name: "Holiday", lbl: "Holiday table" },
     { id: "sides", name: "Sides", lbl: "On the side" },
     { id: "desserts", name: "Desserts", lbl: "Something sweet" },
     { id: "other", name: "Other", lbl: "From the kitchen" }
   ];
-  const catOf = id => CATS.find(c => c.id === id) || CATS[5];
+  const catOf = id => CATS.find(c => c.id === id) || CATS.find(c => c.id === "other");
   const all = () => [...window.RECIPES.map(r => S.edits[r.id] ? Object.assign({}, r, S.edits[r.id], { edited: true }) : r), ...S.mine.map(r => Object.assign({ mine: true }, r))];
   const byId = id => all().find(r => r.id === id);
   const isBuiltIn = id => window.RECIPES.some(r => r.id === id);
@@ -89,7 +90,7 @@
     book: '<svg viewBox="0 0 24 24"><path d="M6 3h11v18H6zM10 8h5M10 12h5"/></svg>',
     search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'
   };
-  const artFor = c => ({ smoker: ICON.flame, sauces: ICON.drop, holiday: ICON.star, sides: ICON.leaf, desserts: ICON.heart }[c] || ICON.flame);
+  const artFor = c => ({ smoker: ICON.flame, apps: ICON.pepper, sauces: ICON.drop, holiday: ICON.star, sides: ICON.leaf, desserts: ICON.heart }[c] || ICON.flame);
   const heatMeter = n => n ? `<span class="heat" aria-label="Heat ${n} of 3">${[1, 2, 3].map(i => ICON.pepper.replace("<svg", `<svg class="${i <= n ? "on" : ""}"`)).join("")}</span>` : "";
   const flames = n => `<span class="flames" aria-label="${n} of 5">${[1, 2, 3, 4, 5].map(i => ICON.flame.replace("<svg", `<svg class="${i <= n ? "on" : ""}"`)).join("")}</span>`;
 

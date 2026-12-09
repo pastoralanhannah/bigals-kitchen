@@ -221,6 +221,38 @@ window.RECIPES = [
     says: ["Get the bird completely dry before it goes in the fridge. That's what gives you crispy skin."]
   },
 
+  /* ───────────── APPETIZERS ───────────── */
+  {
+    id: "jalapeno-poppers",
+    title: "Smoked Jalapeño Poppers",
+    cat: "apps",
+    tagline: "Cream cheese, bacon, and Hot Honey Hog. Smoked low, crisped hot.",
+    badge: "Party starter",
+    time: "About 1 hr",
+    heat: 2,
+    smoker: 180, target: null,
+    ingredients: [
+      { item: "Fresh jalapeños" },
+      { item: "Cream cheese" },
+      { item: "Bacon, cut into half slices" },
+      { item: "Toothpicks" },
+      { item: "Hot Honey Hog seasoning" },
+      { item: "Baking sheet" }
+    ],
+    steps: [
+      { text: "Cut the jalapeños in half lengthwise." },
+      { text: "Scrape out the seeds and ribs with a spoon." },
+      { text: "Fill with cream cheese, wrap each one with a half slice of bacon, and secure it with a toothpick." },
+      { text: "Set them on a baking sheet and season with Hot Honey Hog." },
+      { text: "Set the smoker to 180°.", temp: 180 },
+      { text: "Smoke the poppers on the baking sheet for 30 minutes.", timer: 30, temp: 180 },
+      { text: "Turn the smoker up to 375°.", temp: 375, alert: "Crank it" },
+      { text: "Take the poppers off the baking sheet and put them directly on the grill." },
+      { text: "Cook until the bacon is crispy, about 30 minutes.", timer: 30, temp: 375 }
+    ],
+    says: []
+  },
+
   /* ───────────── SIDES ───────────── */
   {
     id: "corn-bread",
