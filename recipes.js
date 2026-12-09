@@ -41,6 +41,7 @@ window.RECIPES = [
     time: "About 10 hrs",
     smoker: 275, target: 205,
     pairs: "carolina-sauce",
+    photos: ["photos/pulled-pork-1.jpg", "photos/pulled-pork-2.jpg"],
     ingredients: [
       { item: "Pork butt" },
       { item: "Yellow mustard, for the binder" },
