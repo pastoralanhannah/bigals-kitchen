@@ -69,6 +69,7 @@ window.RECIPES = [
     badge: "Afternoon cook",
     time: "About 4 hrs",
     smoker: 250, target: 203,
+    photos: ["photos/ribs-1.jpg"],
     ingredients: [
       { item: "Baby back pork ribs" },
       { item: "Paper towels, for the membrane" },
