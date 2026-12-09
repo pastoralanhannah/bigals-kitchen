@@ -158,6 +158,7 @@ window.RECIPES = [
     badge: "Plan 4 days ahead",
     time: "About 4 hrs on the smoker, plus 4–5 days of prep",
     smoker: 275, target: 160,
+    photos: ["photos/smoked-turkey-1.jpg", "photos/smoked-turkey-2.jpg", "photos/smoked-turkey-3.jpg"],
     ingredients: [
       { item: "Frozen turkey, no more than 20 lb (smaller is fine)" },
       { item: "Bird Brine Baptism" },
