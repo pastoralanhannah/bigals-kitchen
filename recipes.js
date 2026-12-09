@@ -152,6 +152,34 @@ window.RECIPES = [
     says: ["Dry the wings with paper towels first. Dry skin gets crispy."]
   },
   {
+    id: "smoked-chicken",
+    title: "Smoked Chicken",
+    cat: "smoker",
+    tagline: "Spatchcocked, mayo-bound, and smoked hot to 165°.",
+    badge: "Weeknight smoke",
+    time: "About 2½ hrs, rest included",
+    smoker: 325, target: 165,
+    photos: ["photos/smoked-chicken-1.jpg", "photos/smoked-chicken-2.jpg"],
+    ingredients: [
+      { item: "Whole chicken" },
+      { item: "Paper towels" },
+      { item: "Mayonnaise, for the binder" },
+      { item: "Toothpicks" },
+      { item: "Hot Honey Hog and Holy Gospel rub, or your favorite seasoning" }
+    ],
+    steps: [
+      { text: "Spatchcock the whole chicken." },
+      { text: "Dry the chicken with paper towels." },
+      { text: "Cover the chicken with mayonnaise as a binder." },
+      { text: "Use toothpicks to keep the skin in place." },
+      { text: "Season generously with Hot Honey Hog and Holy Gospel, or your favorite seasoning." },
+      { text: "Set the smoker to 325°.", temp: 325 },
+      { text: "Put the chicken directly on the smoker and cook until the inside hits 165°, about 2 hours 15 minutes.", timer: 135, temp: 325, target: 165 },
+      { text: "Let it rest for 20 minutes.", timer: 20, alert: "Rest" }
+    ],
+    says: []
+  },
+  {
     id: "smoked-turkey",
     title: "Smoked Turkey",
     cat: "holiday",
