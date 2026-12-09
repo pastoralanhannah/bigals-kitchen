@@ -231,6 +231,7 @@ window.RECIPES = [
     time: "About 1 hr",
     heat: 2,
     smoker: 350, target: null,
+    photos: ["photos/corn-bread-1.jpg"],
     ingredients: [
       { item: "Cornbread mix, plus the eggs, milk, and butter it calls for" },
       { item: "Hot honey" },
